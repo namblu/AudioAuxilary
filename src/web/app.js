@@ -355,6 +355,8 @@
       this.freq = null;
       this.ready = false;
       this.initPromise = null;
+      this.mode = 'worklet';
+      this.script = null;
     }
 
     init() {
@@ -381,43 +383,190 @@
       // Kick off resume synchronously while we are still inside the tap.
       this.ctx.resume().catch(() => {});
 
-      await this.ctx.audioWorklet.addModule('/player-worklet.js');
-      this.node = new AudioWorkletNode(this.ctx, 'aux-player', {
-        numberOfInputs: 0,
-        numberOfOutputs: 1,
-        outputChannelCount: [2],
-      });
       this.analyser = this.ctx.createAnalyser();
       this.analyser.fftSize = 512;
       this.analyser.smoothingTimeConstant = 0.72;
       this.gain = this.ctx.createGain();
+      this.freq = new Uint8Array(this.analyser.frequencyBinCount);
+
+      // AudioWorklet is only exposed in secure contexts (HTTPS or localhost).
+      // Phones normally open the receiver over plain http://<lan-ip>, so fall
+      // back to a ScriptProcessor ring buffer there. It is deprecated but works
+      // in every browser and keeps LAN playback functional without TLS.
+      let workletReady = false;
+      if (this.ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+        try {
+          await this.ctx.audioWorklet.addModule('/player-worklet.js');
+          this.node = new AudioWorkletNode(this.ctx, 'aux-player', {
+            numberOfInputs: 0,
+            numberOfOutputs: 1,
+            outputChannelCount: [2],
+          });
+          this.node.port.onmessage = (event) => {
+            const msg = event.data;
+            if (msg && msg.type === 'stats') {
+              state.playerStats = {
+                bufferedMs: msg.bufferedMs || 0,
+                prebufferMs: msg.prebufferMs || LATENCY[state.latency].prebufferMs,
+                primed: !!msg.primed,
+                underruns: msg.underruns || 0,
+                drops: msg.drops || 0,
+              };
+              if (state.session && state.streamActive) {
+                updateLiveStatsUi();
+                updateHealthUi();
+              }
+            }
+          };
+          this.mode = 'worklet';
+          workletReady = true;
+        } catch (_) {
+          workletReady = false;
+        }
+      }
+
+      if (!workletReady) {
+        this._initScriptPlayer();
+      }
 
       this.node.connect(this.analyser);
       this.analyser.connect(this.gain);
       this.gain.connect(this.ctx.destination);
 
-      this.freq = new Uint8Array(this.analyser.frequencyBinCount);
-
-      this.node.port.onmessage = (event) => {
-        const msg = event.data;
-        if (msg && msg.type === 'stats') {
-          state.playerStats = {
-            bufferedMs: msg.bufferedMs || 0,
-            prebufferMs: msg.prebufferMs || LATENCY[state.latency].prebufferMs,
-            primed: !!msg.primed,
-            underruns: msg.underruns || 0,
-            drops: msg.drops || 0,
-          };
-          if (state.session && state.streamActive) {
-            updateLiveStatsUi();
-            updateHealthUi();
-          }
-        }
-      };
-
+      document.documentElement.dataset.player = this.mode;
       this.applyVolume(true);
       this.setLatency(state.latency);
       this.ready = true;
+    }
+
+    _initScriptPlayer() {
+      this.mode = 'script';
+      this.script = {
+        capacity: 96000,
+        left: new Float32Array(96000),
+        right: new Float32Array(96000),
+        readIndex: 0,
+        writeIndex: 0,
+        available: 0,
+        prebufferFrames: 5760,
+        maxFrames: 13440,
+        primed: false,
+        underruns: 0,
+        drops: 0,
+        reportCountdown: 0,
+      };
+      const node = this.ctx.createScriptProcessor(4096, 0, 2);
+      node.onaudioprocess = (event) => this._scriptProcess(event);
+      this.node = node;
+    }
+
+    _scriptReport(force) {
+      const s = this.script;
+      s.reportCountdown -= 4096;
+      if (!force && s.reportCountdown > 0) return;
+      s.reportCountdown = 12000;
+      state.playerStats = {
+        bufferedMs: Math.round((s.available / 48000) * 1000),
+        prebufferMs: Math.round((s.prebufferFrames / 48000) * 1000),
+        primed: s.primed,
+        underruns: s.underruns,
+        drops: s.drops,
+      };
+      if (state.session && state.streamActive) {
+        updateLiveStatsUi();
+        updateHealthUi();
+      }
+    }
+
+    _scriptTrim() {
+      const s = this.script;
+      if (s.available > s.maxFrames) {
+        const drop = s.available - s.maxFrames;
+        s.readIndex = (s.readIndex + drop) % s.capacity;
+        s.available -= drop;
+        s.drops += drop;
+      }
+    }
+
+    _scriptPush(left, right) {
+      const s = this.script;
+      const incoming = Math.min(left.length, right.length);
+      if (incoming <= 0) return;
+      let offset = 0;
+      if (incoming > s.capacity) offset = incoming - s.capacity;
+      const count = incoming - offset;
+
+      const free = s.capacity - s.available;
+      if (count > free) {
+        const drop = count - free;
+        s.readIndex = (s.readIndex + drop) % s.capacity;
+        s.available -= drop;
+        s.drops += drop;
+      }
+
+      const first = Math.min(count, s.capacity - s.writeIndex);
+      s.left.set(left.subarray(offset, offset + first), s.writeIndex);
+      s.right.set(right.subarray(offset, offset + first), s.writeIndex);
+      const second = count - first;
+      if (second > 0) {
+        s.left.set(left.subarray(offset + first, offset + count), 0);
+        s.right.set(right.subarray(offset + first, offset + count), 0);
+      }
+      s.writeIndex = (s.writeIndex + count) % s.capacity;
+      s.available += count;
+
+      if (s.available > s.maxFrames + s.prebufferFrames) {
+        const drop = s.available - s.maxFrames;
+        s.readIndex = (s.readIndex + drop) % s.capacity;
+        s.available -= drop;
+        s.drops += drop;
+        if (s.available < s.prebufferFrames) s.primed = false;
+      }
+    }
+
+    _scriptProcess(event) {
+      const s = this.script;
+      const out = event.outputBuffer;
+      const leftOut = out.getChannelData(0);
+      const rightOut = out.numberOfChannels > 1 ? out.getChannelData(1) : leftOut;
+      const frames = leftOut.length;
+
+      if (s.primed && s.available === 0) {
+        s.primed = false;
+        s.underruns++;
+      }
+
+      if (!s.primed) {
+        if (s.available >= s.prebufferFrames) {
+          s.primed = true;
+        } else {
+          leftOut.fill(0);
+          if (rightOut !== leftOut) rightOut.fill(0);
+          this._scriptReport(false);
+          return;
+        }
+      }
+
+      let i = 0;
+      const writable = Math.min(frames, s.available);
+      while (i < writable) {
+        leftOut[i] = s.left[s.readIndex];
+        if (rightOut !== leftOut) rightOut[i] = s.right[s.readIndex];
+        s.readIndex = (s.readIndex + 1) % s.capacity;
+        i++;
+      }
+      s.available -= writable;
+
+      if (i < frames) {
+        for (let j = i; j < frames; j++) {
+          leftOut[j] = 0;
+          if (rightOut !== leftOut) rightOut[j] = 0;
+        }
+        s.primed = false;
+        s.underruns++;
+      }
+
+      this._scriptReport(false);
     }
 
     async resume() {
@@ -433,12 +582,16 @@
 
     setLatency(mode) {
       const preset = LATENCY[mode] || LATENCY.balanced;
-      if (this.node) {
+      if (this.mode === 'worklet' && this.node) {
         this.node.port.postMessage({
           type: 'config',
           prebufferFrames: Math.round(preset.prebufferMs * 48),
           maxFrames: Math.round(preset.maxMs * 48),
         });
+      } else if (this.script) {
+        this.script.prebufferFrames = Math.round(preset.prebufferMs * 48);
+        this.script.maxFrames = Math.round(preset.maxMs * 48);
+        this._scriptTrim();
       }
     }
 
@@ -453,12 +606,26 @@
     }
 
     flush() {
-      if (this.node) this.node.port.postMessage({ type: 'flush' });
+      if (this.mode === 'worklet' && this.node) {
+        this.node.port.postMessage({ type: 'flush' });
+      } else if (this.script) {
+        const s = this.script;
+        s.readIndex = 0;
+        s.writeIndex = 0;
+        s.available = 0;
+        s.primed = false;
+        s.underruns = 0;
+        s.drops = 0;
+        this._scriptReport(true);
+      }
     }
 
     push(left, right) {
-      if (!this.node) return;
-      this.node.port.postMessage({ type: 'push', left, right }, [left.buffer, right.buffer]);
+      if (this.mode === 'worklet' && this.node) {
+        this.node.port.postMessage({ type: 'push', left, right }, [left.buffer, right.buffer]);
+      } else if (this.script) {
+        this._scriptPush(left, right);
+      }
     }
 
     spectrum() {
