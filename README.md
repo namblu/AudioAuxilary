@@ -50,7 +50,7 @@ The desktop app starts idle; `audio-auxilary serve` starts streaming immediately
 
 The optional APK wraps the same embedded web receiver in a minimal native shell (no AndroidX, no third-party libraries, no microphone permission) for Android 8.0 and newer.
 
-- **Nearby PCs** — browses mDNS for `_audioaux._tcp.` with Android's `NsdManager`, so any PC running Audio Auxilary with mDNS enabled appears automatically; pull **Refresh** to rescan.
+- **Nearby PCs** — browses mDNS for `_audioaux._tcp.` with Android's `NsdManager`, so any PC running Audio Auxilary with mDNS enabled appears automatically; tap **Refresh** to rescan.
 - **Manual address** — type `192.168.1.20:8765` (the default port is assumed when omitted). The last used address is remembered.
 - **Opus on the phone** — the PC speaks plain HTTP on the LAN, which Chromium treats as an insecure origin. The app therefore opens a small loopback TCP relay on `127.0.0.1:<random port>` and loads the receiver from there. That origin is a secure context, so `AudioDecoder` and `AudioWorklet` are available and the stream runs as Opus; WebViews without those APIs fall back to PCM automatically.
 - **Listening experience** — full-screen receiver with the same controls as the web page (start/stop, quality presets, volume, visualizer, media keys), a **Change PC** button, a retry screen when the PC is unreachable, keep-screen-on while connected, and volume keys routed to media volume.
