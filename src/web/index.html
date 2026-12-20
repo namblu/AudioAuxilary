@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070B18">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Audio Auxilary — listen to your PC's audio on any device connected to your local network.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Audio Auxilary">
+  <title>Audio Auxilary — Listen</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true">
+    <div class="aurora aurora-a"></div>
+    <div class="aurora aurora-b"></div>
+    <div class="aurora aurora-c"></div>
+    <div class="grid-overlay"></div>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Audio Auxilary home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64" role="img">
+          <defs>
+            <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#8B6BFF"/>
+              <stop offset="0.55" stop-color="#3E8EFF"/>
+              <stop offset="1" stop-color="#26DCF2"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#brandGrad)"/>
+          <circle cx="32" cy="32" r="20" fill="#081233" opacity="0.28"/>
+          <g fill="#fff">
+            <rect x="17" y="27" width="4.2" height="10" rx="2.1"/>
+            <rect x="23.4" y="23" width="4.2" height="18" rx="2.1"/>
+            <rect x="29.9" y="17" width="4.2" height="30" rx="2.1"/>
+            <rect x="36.4" y="22" width="4.2" height="20" rx="2.1"/>
+            <rect x="42.8" y="27" width="4.2" height="10" rx="2.1"/>
+          </g>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">Audio <span>Auxilary</span></span>
+        <span class="brand-sub">LAN audio receiver</span>
+      </span>
+    </a>
+
+    <div class="status-pill" id="statusPill" data-state="idle" role="status" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="statusText">Looking for your PC…</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero card" id="hero" data-state="idle" aria-label="Audio player">
+      <div class="hero-glow" aria-hidden="true"></div>
+
+      <div class="visual-wrap">
+        <canvas id="viz" aria-hidden="true"></canvas>
+        <div class="visual-center" id="visualCenter" data-state="idle">
+          <span class="visual-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64">
+              <g fill="#fff">
+                <rect x="15" y="27" width="4.6" height="10" rx="2.3"/>
+                <rect x="22" y="22.5" width="4.6" height="19" rx="2.3"/>
+                <rect x="29" y="16" width="4.6" height="32" rx="2.3"/>
+                <rect x="36" y="21.5" width="4.6" height="21" rx="2.3"/>
+                <rect x="43" y="27" width="4.6" height="10" rx="2.3"/>
+              </g>
+            </svg>
+          </span>
+          <span class="visual-state" id="visualState">Tap to listen</span>
+        </div>
+      </div>
+
+      <div class="hero-body">
+        <span class="eyebrow" id="sourceBadge" data-live="false">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          <span id="sourceBadgeText">Searching for a stream</span>
+        </span>
+
+        <h1 class="hero-title">
+          <span id="heroTitleTop">Your PC's sound,</span><br>
+          <span class="grad" id="heroTitleBottom">right here.</span>
+        </h1>
+
+        <p class="hero-sub" id="heroSubtitle">Open this page on any device connected to the same Wi-Fi as your PC, then tap start.</p>
+
+        <div class="listen-row">
+          <button id="listenBtn" class="btn btn-primary" type="button" data-mode="start">
+            <span class="btn-icon" id="listenIcon" aria-hidden="true"></span>
+            <span class="btn-label" id="listenLabel">Start listening</span>
+          </button>
+        </div>
+
+        <div class="media-row" id="mediaRow" data-disabled="true" role="group" aria-label="Media controls for your PC">
+          <span class="mini-label">Control your PC</span>
+          <div class="media-buttons">
+            <button id="prevBtn" class="media-btn" type="button" aria-label="Previous track on your PC" title="Previous track on your PC" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 5.5H8.4v13H6.6zM18.8 6.2v11.6L9.6 12z"/></svg>
+            </button>
+            <button id="playPauseBtn" class="media-btn media-primary" type="button" aria-label="Play or pause on your PC" title="Play / pause on your PC" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.8" y="5.5" width="3.6" height="13" rx="1.5"/><rect x="13.6" y="5.5" width="3.6" height="13" rx="1.5"/></svg>
+            </button>
+            <button id="nextBtn" class="media-btn" type="button" aria-label="Next track on your PC" title="Next track on your PC" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.6 5.5h1.8v13h-1.8zM5.2 6.2v11.6L14.4 12z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="control-block" id="volumeRow" data-disabled="true">
+          <button id="muteBtn" class="icon-btn" type="button" aria-label="Mute" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="speaker" d="M4 9.5v5h3.6l4.6 3.8V5.7L7.6 9.5H4z"/>
+              <path class="wave wave-1" d="M15.3 9.2a4 4 0 0 1 0 5.6"/>
+              <path class="wave wave-2" d="M17.8 6.8a7.4 7.4 0 0 1 0 10.4"/>
+              <path class="mute-x" d="M15.5 9.5l5 5m0-5l-5 5"/>
+            </svg>
+          </button>
+          <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">
+          <output id="volumeOut" for="volume">80%</output>
+        </div>
+
+        <div class="latency-row">
+          <span class="mini-label">Buffer</span>
+          <div class="segmented" id="latencySeg" role="group" aria-label="Audio buffer size">
+            <button type="button" data-latency="low">Low <small>60 ms</small></button>
+            <button type="button" data-latency="balanced" class="active">Balanced <small>120 ms</small></button>
+            <button type="button" data-latency="smooth">Smooth <small>220 ms</small></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stats" aria-label="Stream details">
+      <div class="stat card">
+        <span class="stat-label">Codec</span>
+        <strong class="stat-value" id="statCodec">Opus</strong>
+        <small class="stat-meta" id="statCodecMeta">48 kHz · stereo</small>
+      </div>
+      <div class="stat card">
+        <span class="stat-label">Bitrate</span>
+        <strong class="stat-value" id="statBitrate">—</strong>
+        <small class="stat-meta" id="statBitrateMeta">waiting for audio</small>
+      </div>
+      <div class="stat card">
+        <span class="stat-label">Buffer</span>
+        <strong class="stat-value" id="statBuffer">— ms</strong>
+        <small class="stat-meta" id="statBufferMeta">jitter buffer</small>
+      </div>
+      <div class="stat card" id="healthCard" data-health="idle">
+        <span class="stat-label">Health</span>
+        <strong class="stat-value" id="statHealth">Idle</strong>
+        <small class="stat-meta" id="statHealthMeta">no stream playing</small>
+      </div>
+    </section>
+
+    <section class="info card">
+      <div class="info-head">
+        <span class="kicker">Zero install on this device</span>
+        <h2>From your PC to this screen,<br>over your own Wi-Fi.</h2>
+      </div>
+      <div class="info-grid">
+        <ol class="steps">
+          <li>
+            <span class="step-num">01</span>
+            <div>
+              <strong>Start streaming on your PC</strong>
+              <p>Open the Audio Auxilary desktop app and press <em>Start streaming</em>.</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-num">02</span>
+            <div>
+              <strong>Stay on the same network</strong>
+              <p>Your phone, tablet or laptop just needs to share the Wi-Fi or hotspot.</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-num">03</span>
+            <div>
+              <strong>Tap play above</strong>
+              <p>Audio starts automatically and keeps going, even if the stream restarts.</p>
+            </div>
+          </li>
+        </ol>
+        <aside class="info-aside">
+          <div class="aside-card">
+            <span class="aside-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.2c0 4.3-2.9 8.2-7 9.8-4.1-1.6-7-5.5-7-9.8V6l7-3z"/><path d="M9 12l2.2 2.2L15.4 10"/></svg>
+            </span>
+            <div>
+              <strong>Direct &amp; private</strong>
+              <p>Audio travels straight from your PC to this browser over the local network. No cloud, no account, no internet hop.</p>
+            </div>
+          </div>
+          <div class="aside-card subtle">
+            <span class="aside-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 13a8 8 0 0 1 16 0"/><path d="M7.5 13.5a4.5 4.5 0 0 1 9 0"/><circle cx="12" cy="16.5" r="1.8"/></svg>
+            </span>
+            <div>
+              <strong>Built for low latency</strong>
+              <p>Opus compression at 48 kHz keeps sound tight and responsive on good Wi-Fi.</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Audio Auxilary <span id="versionTag">v0.1.0</span></span>
+    <span class="footer-sep" aria-hidden="true">•</span>
+    <span>Local audio, low latency</span>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">Audio Auxilary needs JavaScript enabled to play streamed audio in your browser.</div>
+  </noscript>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
