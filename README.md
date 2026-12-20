@@ -37,6 +37,7 @@ The desktop app starts idle; `audio-auxilary serve` starts streaming immediately
 
 - Desktop relay: `target\release\audio-auxilary.exe` — self-contained (web assets, icons and fonts are embedded).
 - Android receiver: [`dist\AudioAuxilary-0.1.0.apk`](dist/AudioAuxilary-0.1.0.apk) — signed release APK, Android 8.0+ (see [Android receiver app](#android-receiver-app)).
+- Prebuilt downloads are also attached to the [v0.1.0 GitHub release](https://github.com/namblu/AudioAuxilary/releases/tag/v0.1.0): `AudioAuxilary-0.1.0.apk` and `audio-auxilary.exe`.
 
 ## Browser receiver
 
